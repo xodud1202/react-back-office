@@ -5,7 +5,6 @@ const { chromium } = require('playwright');
 
 const base = {
   appId: 1,
-  appCode: 'kkugit',
   appName: '꾸깃냥',
   description: '퍼즐 게임',
   iconDataUrl: null,
@@ -38,7 +37,6 @@ const http = createServer(async (req, res) => {
     for await (const chunk of req) chunks.push(chunk);
     const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     saves.push(payload);
-    if (payload.appCode === 'kkugit' && payload.appId === null) return json(400, {message: '이미 등록된 앱 코드입니다.'});
     const saved = { ...payload, appId: payload.appId ?? (records.length + 1) };
     const index = records.findIndex(item => item.appId === saved.appId);
     if (index >= 0) records[index] = saved;
@@ -93,7 +91,7 @@ async function main() {
     await page.getByRole('button', { name: '신규 등록' }).click();
     assert.equal(await page.locator('#displayYn').inputValue(), 'N');
     assert.equal(await page.locator('#releaseYn').inputValue(), 'N');
-    await page.locator('#appCode').fill('harunews');
+    assert.equal(await page.locator('#appCode').count(), 0);
     await page.locator('#appName').fill('하루뉴스');
     await page.locator('#appDescription').fill('오늘의 뉴스 요약');
     await page.locator('#displayYn').selectOption('Y');
@@ -131,7 +129,8 @@ async function main() {
     assert.equal(saves[0].storeUrl, 'https://play.google.com/store/apps/details?id=test');
     assert.ok(saves[0].iconDataUrl.startsWith('data:image/png;base64,'));
     assert.ok(Buffer.from(saves[0].iconDataUrl.split(',')[1], 'base64').length <= 256 * 1024);
-    assert.equal(await page.locator('#appCode').evaluate(el => el.readOnly), true);
+    assert.equal(await page.locator('#appCode').count(), 0);
+    assert.equal(Object.hasOwn(saves[0], 'appCode'), false);
     assert.match(await page.locator('tbody > tr').first().innerText(), /하루뉴스/);
     await page.locator('#releaseYn').selectOption('Y');
     await page.locator('#displayYn').selectOption('N');
@@ -142,6 +141,7 @@ async function main() {
     await page.getByRole('status').filter({ hasText: '저장되었습니다.' }).waitFor();
     assert.equal(saves.length, 2);
     assert.equal(saves[1].appId, 2);
+    assert.equal(Object.hasOwn(saves[1], 'appCode'), false);
     assert.equal(saves[1].displayYn, 'N');
     assert.equal(saves[1].releaseYn, 'Y');
     assert.equal(saves[1].iconDataUrl, null);

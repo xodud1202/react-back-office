@@ -7,7 +7,6 @@ import api from '@/utils/axios/axios';
 
 type AppCatalogItem = {
   appId: number;
-  appCode: string;
   appName: string;
   description: string;
   iconDataUrl: string | null;
@@ -28,7 +27,6 @@ type AppCatalogDraft = Omit<AppCatalogItem, 'appId' | 'sortOrder' | 'storeUrl'> 
 const MAX_ICON_BYTES = 256 * 1024;
 const DEFAULT_DRAFT: AppCatalogDraft = {
   appId: null,
-  appCode: '',
   appName: '',
   description: '',
   iconDataUrl: null,
@@ -192,16 +190,13 @@ export default function AppCatalogPage() {
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft || busy) return;
-    const { appId, appCode, appName, description, iconDataUrl, displayYn, releaseYn } = draft;
+    const { appId, appName, description, iconDataUrl, displayYn, releaseYn } = draft;
     const privacyUrl = draft.privacyUrl.trim();
     const termsUrl = draft.termsUrl.trim();
     const storeUrl = draft.storeUrl.trim();
     const sortOrder = Number(draft.sortOrder);
     setError('');
     setSuccess('');
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(appCode) || appCode.length > 50) {
-      setError('앱 코드는 영문 소문자·숫자·하이픈으로 50자 이내로 입력해 주세요.'); return;
-    }
     if (!appName.trim() || appName.trim().length > 100 || description.trim().length > 500) {
       setError('앱 이름(100자 이내)과 소개(500자 이내)를 확인해 주세요.'); return;
     }
@@ -227,7 +222,7 @@ export default function AppCatalogPage() {
     setSaving(true);
     try {
       const { data } = await api.post<AppCatalogItem>('/api/admin/app/save', {
-        appId, appCode, appName: appName.trim(), description: description.trim(), iconDataUrl,
+        appId, appName: appName.trim(), description: description.trim(), iconDataUrl,
         privacyUrl, termsUrl, storeUrl: storeUrl || null, displayYn, releaseYn, sortOrder,
       });
       if (!data || typeof data.appId !== 'number') throw new Error('Invalid save response');
@@ -275,10 +270,7 @@ export default function AppCatalogPage() {
                           <button type="button" className="btn btn-link p-0 text-start text-decoration-none d-flex align-items-center gap-3"
                             disabled={busy} aria-pressed={draft?.appId === item.appId} onClick={() => changeDraft(toDraft(item))}>
                             <AppIcon item={item} />
-                            <span className="d-flex flex-column">
-                              <strong>{item.appName}</strong>
-                              <small className="text-muted mt-1">{item.appCode}</small>
-                            </span>
+                            <strong>{item.appName}</strong>
                           </button>
                         </td>
                         <td className="text-center"><span className={`badge ${item.displayYn === 'Y' ? 'badge-success' : 'badge-secondary'}`}>{item.displayYn === 'Y' ? '공개' : '비공개'}</span></td>
@@ -315,13 +307,7 @@ export default function AppCatalogPage() {
                       </div>
                     </div>
                     <div className="row g-3">
-                      <div className="col-md-6">
-                        <label className="form-label" htmlFor="appCode">앱 코드 *</label>
-                        <input id="appCode" className="form-control" value={draft.appCode} maxLength={50} required
-                          readOnly={draft.appId !== null} placeholder="harunews"
-                          onChange={event => updateDraft('appCode', event.target.value)} />
-                      </div>
-                      <div className="col-md-6">
+                      <div className="col-12">
                         <label className="form-label" htmlFor="appName">앱 이름 *</label>
                         <input id="appName" className="form-control" value={draft.appName} required maxLength={100}
                           onChange={event => updateDraft('appName', event.target.value)} />
