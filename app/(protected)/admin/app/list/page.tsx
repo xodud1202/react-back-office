@@ -4,24 +4,31 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import Image from 'next/image';
 import { isAxiosError } from 'axios';
 import api from '@/utils/axios/axios';
+import { policyUrl } from '@/services/appPolicyApi';
 
 type AppCatalogItem = {
   appId: number;
   appName: string;
   description: string;
   iconDataUrl: string | null;
-  privacyUrl: string;
-  termsUrl: string;
+  privacyUrl: string | null;
+  termsUrl: string | null;
   storeUrl: string | null;
+  androidTestUrl: string | null;
+  webTestUrl: string | null;
   displayYn: 'Y' | 'N';
   releaseYn: 'Y' | 'N';
   sortOrder: number;
 };
 
-type AppCatalogDraft = Omit<AppCatalogItem, 'appId' | 'sortOrder' | 'storeUrl'> & {
+type AppCatalogDraft = Omit<AppCatalogItem, 'appId' | 'sortOrder' | 'storeUrl' | 'privacyUrl' | 'termsUrl' | 'androidTestUrl' | 'webTestUrl'> & {
   appId: number | null;
   sortOrder: string;
   storeUrl: string;
+  androidTestUrl: string;
+  webTestUrl: string;
+  privacyUrl: string;
+  termsUrl: string;
 };
 
 const MAX_ICON_BYTES = 256 * 1024;
@@ -33,6 +40,8 @@ const DEFAULT_DRAFT: AppCatalogDraft = {
   privacyUrl: '',
   termsUrl: '',
   storeUrl: '',
+  androidTestUrl: '',
+  webTestUrl: '',
   displayYn: 'N',
   releaseYn: 'N',
   sortOrder: '0',
@@ -43,6 +52,8 @@ const toDraft = (item: AppCatalogItem): AppCatalogDraft => ({
   privacyUrl: item.privacyUrl ?? '',
   termsUrl: item.termsUrl ?? '',
   storeUrl: item.storeUrl ?? '',
+  androidTestUrl: item.androidTestUrl ?? '',
+  webTestUrl: item.webTestUrl ?? '',
   sortOrder: String(item.sortOrder),
 });
 
@@ -57,6 +68,18 @@ const validLink = (value: string, allowFrontHttp = false): boolean => {
     if (!url.hostname || url.username || url.password) return false;
     return url.protocol === 'https:' || (allowFrontHttp && url.protocol === 'http:'
       && url.hostname === 'front.xodud1202.kro.kr' && !url.port);
+  } catch {
+    return false;
+  }
+};
+
+// 공개 테스트 링크는 일반 HTTP(S) 주소만 허용하며 로그인 정보가 포함된 URL은 금지합니다.
+const validTestLink = (value: string): boolean => {
+  if (value.length > 1024 || /[\s\\]/.test(value) || !/^https?:\/\//i.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return Boolean(url.hostname && !url.username && !url.password &&
+      (url.protocol === 'https:' || url.protocol === 'http:'));
   } catch {
     return false;
   }
@@ -194,6 +217,8 @@ export default function AppCatalogPage() {
     const privacyUrl = draft.privacyUrl.trim();
     const termsUrl = draft.termsUrl.trim();
     const storeUrl = draft.storeUrl.trim();
+    const androidTestUrl = draft.androidTestUrl.trim();
+    const webTestUrl = draft.webTestUrl.trim();
     const sortOrder = Number(draft.sortOrder);
     setError('');
     setSuccess('');
@@ -203,14 +228,14 @@ export default function AppCatalogPage() {
     if (!['Y', 'N'].includes(displayYn) || !['Y', 'N'].includes(releaseYn)) {
       setError('노출 여부와 출시 여부를 확인해 주세요.'); return;
     }
-    if (displayYn === 'Y' && (!privacyUrl || !termsUrl)) {
-      setError('공개하려면 개인정보처리방침과 이용약관 주소를 모두 입력해 주세요.'); return;
-    }
     if ([privacyUrl, termsUrl].some(url => url && !validLink(url, true))) {
       setError('정책 링크는 HTTPS 주소 또는 front.xodud1202.kro.kr의 HTTP 주소만 등록할 수 있습니다.'); return;
     }
     if (storeUrl && !validLink(storeUrl)) {
       setError('스토어 링크는 HTTPS 주소만 등록할 수 있습니다.'); return;
+    }
+    if ([androidTestUrl, webTestUrl].some(url => url && !validTestLink(url))) {
+      setError('테스트 주소는 올바른 HTTP 또는 HTTPS 링크만 등록할 수 있습니다.'); return;
     }
     if (!draft.sortOrder.trim() || !Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 999999) {
       setError('정렬 순서는 0~999,999 사이 정수로 입력해 주세요.'); return;
@@ -223,7 +248,8 @@ export default function AppCatalogPage() {
     try {
       const { data } = await api.post<AppCatalogItem>('/api/admin/app/save', {
         appId, appName: appName.trim(), description: description.trim(), iconDataUrl,
-        privacyUrl, termsUrl, storeUrl: storeUrl || null, displayYn, releaseYn, sortOrder,
+        privacyUrl: privacyUrl || null, termsUrl: termsUrl || null, storeUrl: storeUrl || null,
+        androidTestUrl: androidTestUrl || null, webTestUrl: webTestUrl || null, displayYn, releaseYn, sortOrder,
       });
       if (!data || typeof data.appId !== 'number') throw new Error('Invalid save response');
       setItems(prev => sortItems([...prev.filter(item => item.appId !== data.appId), data]));
@@ -257,13 +283,13 @@ export default function AppCatalogPage() {
               <div className="table-responsive">
                 <table className="table table-hover align-middle mb-0">
                   <thead>
-                    <tr><th scope="col">앱</th><th scope="col" className="text-center">노출</th><th scope="col" className="text-center">출시</th><th scope="col" className="text-end">순서</th></tr>
+                    <tr><th scope="col">앱</th><th scope="col" className="text-center">노출</th><th scope="col" className="text-center">출시</th><th scope="col" className="text-center">테스트</th><th scope="col" className="text-end">순서</th></tr>
                   </thead>
                   <tbody>
                     {loading && items.length === 0 ? (
-                      <tr><td colSpan={4} className="text-center text-muted py-4">불러오는 중...</td></tr>
+                      <tr><td colSpan={5} className="text-center text-muted py-4">불러오는 중...</td></tr>
                     ) : items.length === 0 ? (
-                      <tr><td colSpan={4} className="text-center text-muted py-4">{loaded ? '등록된 앱이 없습니다.' : '목록을 확인할 수 없습니다.'}</td></tr>
+                      <tr><td colSpan={5} className="text-center text-muted py-4">{loaded ? '등록된 앱이 없습니다.' : '목록을 확인할 수 없습니다.'}</td></tr>
                     ) : items.map(item => (
                       <tr key={item.appId} className={draft?.appId === item.appId ? 'table-active' : ''}>
                         <td>
@@ -275,6 +301,12 @@ export default function AppCatalogPage() {
                         </td>
                         <td className="text-center"><span className={`badge ${item.displayYn === 'Y' ? 'badge-success' : 'badge-secondary'}`}>{item.displayYn === 'Y' ? '공개' : '비공개'}</span></td>
                         <td className="text-center">{item.releaseYn === 'Y' ? '출시' : '미출시'}</td>
+                        <td className="text-center">
+                          {(item.androidTestUrl || item.webTestUrl) ? <div className="d-flex gap-1 flex-wrap justify-content-center">
+                            {item.androidTestUrl && <span className="badge badge-info">Android</span>}
+                            {item.webTestUrl && <span className="badge badge-info">웹</span>}
+                          </div> : <span className="text-muted">—</span>}
+                        </td>
                         <td className="text-end">{item.sortOrder.toLocaleString('ko-KR')}</td>
                       </tr>
                     ))}
@@ -318,21 +350,44 @@ export default function AppCatalogPage() {
                           onChange={event => updateDraft('description', event.target.value)} />
                       </div>
                       <div className="col-12">
-                        <label className="form-label" htmlFor="privacyUrl">개인정보처리방침 {draft.displayYn === 'Y' && '*'}</label>
+                        <label className="form-label" htmlFor="privacyUrl">개인정보처리방침 (선택)</label>
                         <input id="privacyUrl" className="form-control" type="url" maxLength={1024}
-                          required={draft.displayYn === 'Y'} value={draft.privacyUrl} placeholder="https:// 또는 http://front.xodud1202.kro.kr/…"
+                          value={draft.privacyUrl} placeholder="https:// 또는 http://front.xodud1202.kro.kr/…"
                           onChange={event => updateDraft('privacyUrl', event.target.value)} />
+                        <small className="text-muted" style={{ overflowWrap: 'anywhere' }}>자동 URL: {draft.appId ? policyUrl(draft.appId, 'PRIVACY') : '등록 후 생성됩니다.'} (직접 입력 시 입력값 우선)</small>
                       </div>
                       <div className="col-12">
-                        <label className="form-label" htmlFor="termsUrl">이용약관 {draft.displayYn === 'Y' && '*'}</label>
+                        <label className="form-label" htmlFor="termsUrl">이용약관 (선택)</label>
                         <input id="termsUrl" className="form-control" type="url" maxLength={1024}
-                          required={draft.displayYn === 'Y'} value={draft.termsUrl} placeholder="https:// 또는 http://front.xodud1202.kro.kr/…"
+                          value={draft.termsUrl} placeholder="https:// 또는 http://front.xodud1202.kro.kr/…"
                           onChange={event => updateDraft('termsUrl', event.target.value)} />
+                        <small className="text-muted" style={{ overflowWrap: 'anywhere' }}>자동 URL: {draft.appId ? policyUrl(draft.appId, 'TERMS') : '등록 후 생성됩니다.'} (직접 입력 시 입력값 우선)</small>
                       </div>
                       <div className="col-12">
                         <label className="form-label" htmlFor="storeUrl">스토어 URL</label>
                         <input id="storeUrl" className="form-control" type="url" maxLength={1024} value={draft.storeUrl} placeholder="https://"
                           onChange={event => updateDraft('storeUrl', event.target.value)} />
+                      </div>
+                      <div className="col-12">
+                        <section className="border rounded p-3" aria-labelledby="testLinkHeading">
+                          <div className="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
+                            <h5 className="mb-0" id="testLinkHeading"><i className="mdi mdi-flask-outline me-1" aria-hidden="true" /> 테스트 링크</h5>
+                            <a href="https://front.xodud1202.kro.kr/app/test/list" target="_blank" rel="noopener noreferrer" className="small">테스트 목록 열기 ↗</a>
+                          </div>
+                          <p className="text-muted small mb-3">노출 여부가 공개인 앱에만 표시됩니다. 미출시 앱도 등록할 수 있습니다. 로그인 정보나 비밀 토큰이 포함된 링크는 입력하지 마세요.</p>
+                          <div className="mb-3">
+                            <label className="form-label" htmlFor="androidTestUrl"><i className="mdi mdi-android me-1" aria-hidden="true" /> Android 테스트 URL (선택)</label>
+                            <input id="androidTestUrl" className="form-control" type="url" maxLength={1024} value={draft.androidTestUrl} placeholder="https://play.google.com/apps/testing/…"
+                              onChange={event => updateDraft('androidTestUrl', event.target.value)} />
+                            {draft.androidTestUrl.trim() && validTestLink(draft.androidTestUrl.trim()) && <a className="small mt-1 d-inline-block" href={draft.androidTestUrl.trim()} target="_blank" rel="noopener noreferrer">Android 링크 열기 ↗</a>}
+                          </div>
+                          <div>
+                            <label className="form-label" htmlFor="webTestUrl"><i className="mdi mdi-web me-1" aria-hidden="true" /> 웹 테스트 URL (선택)</label>
+                            <input id="webTestUrl" className="form-control" type="url" maxLength={1024} value={draft.webTestUrl} placeholder="https://…"
+                              onChange={event => updateDraft('webTestUrl', event.target.value)} />
+                            {draft.webTestUrl.trim() && validTestLink(draft.webTestUrl.trim()) && <a className="small mt-1 d-inline-block" href={draft.webTestUrl.trim()} target="_blank" rel="noopener noreferrer">웹 링크 열기 ↗</a>}
+                          </div>
+                        </section>
                       </div>
                       <div className="col-md-6">
                         <label className="form-label" htmlFor="displayYn">노출 여부</label>

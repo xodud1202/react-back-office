@@ -17,6 +17,13 @@ const base = {
 };
 const records = [base];
 const saves = [];
+const policySaves = [];
+const documents = [
+  { appId: 1, appName: '꾸깃냥', documentType: 'PRIVACY', title: '꾸깃냥 개인정보 처리방침',
+    content: '<p>첫 문단</p><p>둘째 문단</p>', updatedAt: '2026-12-24T10:00:00' },
+  { appId: 1, appName: '꾸깃냥', documentType: 'TERMS', title: '꾸깃냥 서비스 약관',
+    content: '<p>기존 서비스 약관</p>', updatedAt: '2026-12-24T10:00:00' },
+];
 const http = createServer(async (req, res) => {
   const json = (code, value) => {
     res.writeHead(code, { 'Content-Type': 'application/json' });
@@ -41,6 +48,22 @@ const http = createServer(async (req, res) => {
     const index = records.findIndex(item => item.appId === saved.appId);
     if (index >= 0) records[index] = saved;
     else records.push(saved);
+    return json(200, saved);
+  }
+  if (url.pathname === '/api/admin/app/policy/list' && req.method === 'GET') {
+    assert.equal(req.headers.authorization, 'Bearer harness-token');
+    return json(200, documents);
+  }
+  if (url.pathname === '/api/admin/app/policy/save' && req.method === 'POST') {
+    assert.equal(req.headers.authorization, 'Bearer harness-token');
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    policySaves.push(payload);
+    const saved = { ...payload, appName: records.find(item => item.appId === payload.appId).appName, updatedAt: '2026-12-24T12:00:00' };
+    const index = documents.findIndex(item => item.appId === saved.appId && item.documentType === saved.documentType);
+    if (index >= 0) documents[index] = saved;
+    else documents.push(saved);
     return json(200, saved);
   }
   json(404, { message: 'mock endpoint not found: ' + url.pathname });
@@ -107,6 +130,14 @@ async function main() {
     await page.getByRole('alert').filter({ hasText: '스토어 링크' }).waitFor();
     assert.equal(saves.length, 0);
     await page.locator('#storeUrl').fill('https://play.google.com/store/apps/details?id=test');
+    await page.locator('#androidTestUrl').fill('https://user:pass@example.test/android');
+    await page.getByRole('button', { name: '저장', exact: true }).click();
+    await page.getByRole('alert').filter({ hasText: '테스트 주소' }).waitFor();
+    assert.equal(saves.length, 0);
+    await page.locator('#androidTestUrl').fill('https://example.test/android');
+    await page.locator('#webTestUrl').fill('http://example.test/web');
+    assert.equal(await page.getByRole('link', { name: 'Android 링크 열기 ↗' }).getAttribute('href'), 'https://example.test/android');
+    assert.equal(await page.getByRole('link', { name: '웹 링크 열기 ↗' }).getAttribute('href'), 'http://example.test/web');
     await page.locator('#sortOrder').fill('2');
     // Browser canvas-generated PNG avoids assumptions about fixture validity.
     const png = await page.evaluate(() => {
@@ -123,6 +154,8 @@ async function main() {
     assert.equal(saves.length, 1);
     assert.equal(saves[0].displayYn, 'Y');
     assert.equal(saves[0].releaseYn, 'N');
+    assert.equal(saves[0].androidTestUrl, 'https://example.test/android');
+    assert.equal(saves[0].webTestUrl, 'http://example.test/web');
     assert.equal(saves[0].appId, null);
     assert.equal(saves[0].privacyUrl, 'http://front.xodud1202.kro.kr/harunews/privacy');
     assert.equal(saves[0].termsUrl, 'http://front.xodud1202.kro.kr/harunews/terms');
@@ -133,20 +166,24 @@ async function main() {
     assert.equal(Object.hasOwn(saves[0], 'appCode'), false);
     assert.match(await page.locator('tbody > tr').first().innerText(), /하루뉴스/);
     await page.locator('#releaseYn').selectOption('Y');
-    await page.locator('#displayYn').selectOption('N');
+    await page.locator('#displayYn').selectOption('Y');
     await page.locator('#privacyUrl').fill('');
     await page.locator('#termsUrl').fill('');
+    assert.equal(await page.locator('#androidTestUrl').inputValue(), 'https://example.test/android');
+    await page.locator('#webTestUrl').fill('');
     await page.getByRole('button', { name: '제거', exact: true }).click();
     await page.getByRole('button', { name: '저장', exact: true }).click();
     await page.getByRole('status').filter({ hasText: '저장되었습니다.' }).waitFor();
     assert.equal(saves.length, 2);
     assert.equal(saves[1].appId, 2);
     assert.equal(Object.hasOwn(saves[1], 'appCode'), false);
-    assert.equal(saves[1].displayYn, 'N');
+    assert.equal(saves[1].displayYn, 'Y');
     assert.equal(saves[1].releaseYn, 'Y');
     assert.equal(saves[1].iconDataUrl, null);
-    assert.equal(saves[1].privacyUrl, '');
-    assert.equal(saves[1].termsUrl, '');
+    assert.equal(saves[1].privacyUrl, null);
+    assert.equal(saves[1].termsUrl, null);
+    assert.equal(saves[1].androidTestUrl, 'https://example.test/android');
+    assert.equal(saves[1].webTestUrl, null);
     await page.getByRole('button', { name: '새로고침', exact: false }).click();
     await page.getByRole('button', { name: /하루뉴스/ }).waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
@@ -154,7 +191,77 @@ async function main() {
     await page.locator('#appName').waitFor();
     // The responsive table is horizontally scrollable inside its card, not the whole page.
     assert.ok(await page.locator('.table-responsive').evaluate(el => el.clientWidth <= el.parentElement.clientWidth));
-    console.log('PASS: anonymous redirect; creating and editing through actual BO route; PNG upload and removal; sort; independent visibility/release; first-party HTTP policy and HTTPS store URL validation; refresh/mobile.');
+    assert.equal(await page.locator('#privacyUrl').inputValue(), '');
+    assert.equal(await page.locator('#privacyUrl').getAttribute('required'), null);
+    assert.equal(await page.locator('#termsUrl').getAttribute('required'), null);
+    await page.getByText('자동 URL: https://front.xodud1202.kro.kr/privacy/2', { exact: false }).waitFor();
+    await page.getByText('자동 URL: https://front.xodud1202.kro.kr/terms/2', { exact: false }).waitFor();
+    const policyUnauth = await fetch(baseUrl + '/admin/app/privacyAndTerms', { redirect: 'manual' });
+    assert.equal(policyUnauth.status, 307);
+    await page.setViewportSize({ width: 1440, height: 950 });
+    await page.goto(baseUrl + '/admin/app/privacyAndTerms');
+    await page.getByRole('button', { name: '꾸깃냥 개인정보처리방침 수정' }).waitFor();
+    await page.getByText('등록된 문서 2건', { exact: false }).waitFor();
+    await page.getByRole('button', { name: '꾸깃냥 개인정보처리방침 수정' }).click();
+    assert.equal(await page.locator('#policyFormat').count(), 0);
+    const rich = page.locator('#policyRichEditor .ql-editor');
+    await rich.waitFor();
+    assert.match(await rich.innerText(), /첫 문단\s+둘째 문단/);
+    assert.equal(await page.locator('#policyRichEditor .ql-toolbar .ql-image, #policyRichEditor .ql-toolbar .ql-video').count(), 0);
+    // Rich editor loading must not normalize the draft's original source.
+    await page.getByRole('button', { name: 'HTML 소스', exact: true }).click();
+    assert.equal(await page.locator('#policyContent').inputValue(), '<p>첫 문단</p><p>둘째 문단</p>');
+    await page.getByRole('button', { name: '시각 편집', exact: true }).click();
+    await rich.waitFor();
+    await page.getByRole('button', { name: '미리보기', exact: true }).click();
+    assert.match(await page.getByTestId('policy-preview').innerText(), /첫 문단\s+둘째 문단/);
+    await page.locator('#policyTitle').fill('꾸깃냥 개인정보 처리방침 수정');
+    await page.getByRole('button', { name: '저장', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: '저장되었습니다.' }).waitFor();
+    assert.equal(policySaves.length, 1);
+    assert.equal(policySaves[0].content, '<p>첫 문단</p><p>둘째 문단</p>');
+    assert.equal(policySaves[0].appId, 1);
+    assert.equal(policySaves[0].documentType, 'PRIVACY');
+    await page.locator('#appFilter').selectOption('2');
+    await page.getByText('등록된 문서 0건', { exact: false }).waitFor();
+    await page.getByRole('button', { name: '신규 등록' }).click();
+    assert.equal(await page.locator('#policyAppId').inputValue(), '2');
+    await page.locator('#policyTitle').fill('하루뉴스 개인정보처리방침');
+    // Verify real user typing and bullet formatting through the rich editor.
+    await rich.waitFor();
+    await rich.click();
+    await rich.pressSequentially('list item');
+    await page.locator('#policyRichEditor .ql-toolbar button.ql-list[value="bullet"]').click();
+    await page.getByRole('button', { name: 'HTML 소스', exact: true }).click();
+    assert.match(await page.locator('#policyContent').inputValue(), /<ul>\s*<li>list(?: |&nbsp;)item<\/li>\s*<\/ul>/i);
+    const html = '<h2>제목</h2><p>정상 내용 <a href="javascript:alert(1)" onclick="window.__previewDanger=1">링크</a></p><scr' + 'ipt>window.__previewDanger=1</scr' + 'ipt><img src="https://invalid.example/image.png" onerror="window.__previewDanger=1">';
+    await page.locator('#policyContent').fill(html);
+    await page.getByRole('button', { name: '미리보기', exact: true }).click();
+    const preview = page.getByTestId('policy-preview');
+    assert.match(await preview.innerText(), /정상 내용/);
+    assert.equal(await preview.locator('script,img,a,[onclick],[onerror]').count(), 0);
+    assert.equal(await page.evaluate(() => window.__previewDanger), undefined);
+    // Only save ordinary HTML in the mock backend.
+    await page.locator('#policyContent').fill('<p>새 개인정보처리방침</p>');
+    await page.getByRole('button', { name: '저장', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: '저장되었습니다.' }).waitFor();
+    assert.equal(policySaves.length, 2);
+    assert.equal(policySaves[1].appId, 2);
+    assert.equal(policySaves[1].documentType, 'PRIVACY');
+    assert.equal(Object.hasOwn(policySaves[0], 'contentFormat'), false);
+    assert.equal(Object.hasOwn(policySaves[1], 'contentFormat'), false);
+    await page.getByText('등록된 문서 1건', { exact: false }).waitFor();
+    await page.getByRole('button', { name: '신규 등록' }).click();
+    await page.getByText('이미 등록된 문서입니다.', { exact: false }).waitFor();
+    assert.equal(await page.getByRole('button', { name: '저장', exact: true }).isDisabled(), true);
+    await page.getByRole('button', { name: '기존 문서 수정' }).click();
+    await rich.waitFor();
+    assert.match(await rich.innerText(), /새 개인정보처리방침/);
+    await page.getByRole('button', { name: 'HTML 소스', exact: true }).click();
+    assert.equal(await page.locator('#policyContent').inputValue(), '<p>새 개인정보처리방침</p>');
+    await page.locator('#appFilter').selectOption('');
+    await page.getByText('등록된 문서 3건', { exact: false }).waitFor();
+    console.log('PASS: anonymous redirect; BO catalog create/edit, image upload and optional policy URLs; policy all/app filter, Quill rich editor/semantic bullets, HTML source preservation and inert preview, new registration/edit and duplicate guard.');
   } finally {
     if (browser) await browser.close();
     child.kill();
