@@ -1,4 +1,4 @@
-import axios, { AxiosHeaders, AxiosRequestConfig } from 'axios';
+import axios, { AxiosHeaders, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios';
 import { deleteCookie, getCookie, setCookie } from 'cookies-next';
 
 const EXCLUDE_TOKEN_URLS = [
@@ -38,6 +38,9 @@ const refreshClient = axios.create({
 
 let cachedAccessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
+let sessionExpiredRedirect = false;
+
+const SESSION_EXPIRED_MESSAGE = '로그인 세션이 만료되었습니다.';
 
 interface AccessTokenResponse {
   accessToken?: string;
@@ -60,6 +63,7 @@ export const setAccessToken = (token: string | null) => {
     return;
   }
   if (token) {
+    sessionExpiredRedirect = false;
     setCookie('accessToken', token, COOKIE_OPTIONS);
   } else {
     deleteCookie('accessToken', { path: '/' });
@@ -104,6 +108,21 @@ export const clearAuthData = () => {
   deleteCookie('usrGradeCd', { path: '/' });
 };
 
+// 인증 확인 자체가 실패했을 때만 로그인 만료로 처리합니다.
+// 요청 여러 개가 동시에 실패해도 현재 화면에서 알림과 이동은 한 번만 수행합니다.
+const handleSessionExpired = () => {
+  if (sessionExpiredRedirect) return;
+  const shouldRedirect = typeof window !== 'undefined' && window.location.pathname !== '/login';
+  if (shouldRedirect) sessionExpiredRedirect = true;
+  clearAuthData();
+  if (shouldRedirect) {
+    window.alert(SESSION_EXPIRED_MESSAGE);
+    window.location.replace('/login');
+  }
+};
+
+const isAuthFailure = (status?: number) => status === 401 || status === 403;
+
 // 요청에 Authorization 헤더를 붙이는 헬퍼
 const attachAuthHeader = (config: AxiosRequestConfig, token: string) => {
   if (!config.headers) {
@@ -119,6 +138,9 @@ const attachAuthHeader = (config: AxiosRequestConfig, token: string) => {
 
 // 현재 accessToken을 검증하고 필요 시 refresh 토큰으로 accessToken을 재발급합니다.
 export const refreshAccessToken = async (accessToken?: string | null): Promise<string | null> => {
+  if (sessionExpiredRedirect) {
+    throw new Error(SESSION_EXPIRED_MESSAGE);
+  }
   if (refreshPromise) {
     return refreshPromise;
   }
@@ -142,14 +164,8 @@ export const refreshAccessToken = async (accessToken?: string | null): Promise<s
       return nextToken;
     })
     .catch((error) => {
-      const status = error?.response?.status;
-      // refresh가 401/403으로 실패하면 로그인 화면으로 이동합니다.
-      if (status === 401 || status === 403) {
-        clearAuthData();
-        if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-          window.location.href = '/login';
-        }
-      }
+      // 네트워크/서버 오류는 세션 만료로 오인하지 않습니다.
+      if (isAuthFailure(error?.response?.status)) handleSessionExpired();
       throw error;
     })
     .finally(() => {
@@ -171,12 +187,8 @@ export const ensureAccessToken = async (): Promise<string | null> => {
     cachedAccessToken = storedToken;
     return cachedAccessToken;
   }
-  // accessToken이 없을 때만 refresh 토큰으로 재발급을 시도합니다.
-  try {
-    return await refreshAccessToken();
-  } catch {
-    return null;
-  }
+  // 재발급 실패 시 보호 API를 인증 없이 보내지 않습니다.
+  return refreshAccessToken();
 };
 
 api.interceptors.request.use(
@@ -184,7 +196,9 @@ api.interceptors.request.use(
     const url = config.url || '';
     const isExcluded = EXCLUDE_TOKEN_URLS.some((exclude) => url.startsWith(exclude));
     if (!isExcluded) {
+      if (sessionExpiredRedirect) throw new Error(SESSION_EXPIRED_MESSAGE);
       const token = cachedAccessToken ?? (await ensureAccessToken());
+      if (sessionExpiredRedirect) throw new Error(SESSION_EXPIRED_MESSAGE);
       if (token) {
         attachAuthHeader(config, token);
       }
@@ -198,23 +212,23 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
-    const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean };
+    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
     const url = originalRequest?.url || '';
     const isExcluded = EXCLUDE_TOKEN_URLS.some((exclude) => url.startsWith(exclude));
-    if (!isExcluded && error.response?.status === 401 && originalRequest && !originalRequest._retry) {
+    if (!isExcluded && isAuthFailure(error.response?.status) && originalRequest && !originalRequest._retry && !sessionExpiredRedirect) {
       originalRequest._retry = true;
+      // Spring Security는 인증 누락/만료도 403으로 반환할 수 있으므로 서버에 세션을 확인합니다.
+      // 유효한 기존 토큰이 그대로 돌아오면 실제 권한 거부로 판단해 원래 오류를 유지합니다.
+      const sentAuthorization = AxiosHeaders.from(originalRequest.headers).get('Authorization');
       try {
         const token = await refreshAccessToken();
-        if (token) {
+        if (token && sentAuthorization !== 'Bearer ' + token) {
           attachAuthHeader(originalRequest, token);
           return api(originalRequest);
         }
-        throw new Error('Access Token을 갱신할 수 없습니다.');
       } catch (refreshError) {
-        clearAuthData();
-        if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-          window.location.href = '/login';
-        }
+        // 확인 실패가 인증 오류인 경우 refreshAccessToken에서 알림/이동을 처리합니다.
+        // 5xx·네트워크 오류는 현재 화면을 유지합니다.
         return Promise.reject(refreshError);
       }
     }
