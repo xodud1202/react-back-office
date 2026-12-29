@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GridApi, GridReadyEvent, IDatasource, IGetRowsParams } from 'ag-grid-community';
 import { requireLoginUsrNo } from '@/utils/auth';
 import useQuillImageUpload from '@/hooks/useQuillImageUpload';
+import { BOARD_EDITOR_TOOLBAR, BOARD_EDITOR_FORMATS } from '@/components/common/editor/boardEditorOptions';
 import useBodyScrollLock from '@/hooks/common/useBodyScrollLock';
 import { extractApiErrorMessage } from '@/utils/api/error';
 import { confirmAction, notifyError, notifySuccess } from '@/utils/ui/feedback';
@@ -41,41 +42,6 @@ const useBoardListPage = () => {
   // 팝업 열림 상태를 기준으로 body 스크롤을 제어합니다.
   useBodyScrollLock(isDetailModalOpen || isEditModalOpen);
 
-  // 게시글 본문 편집 에디터 옵션을 정의합니다.
-  const quillToolbarOptions = useMemo(
-    () => ([
-      [{ header: [1, 2, 3, false] }],
-      [{ color: [] }, { background: [] }],
-      ['bold', 'italic', 'underline', 'strike'],
-      [{ align: [] }],
-      [{ list: 'ordered' }, { list: 'bullet' }],
-      ['code-block'],
-      ['image'],
-      ['link'],
-      ['clean'],
-    ]),
-    []
-  );
-  // 게시글 본문 편집에서 사용할 포맷 목록을 정의합니다.
-  const quillFormatsOptions = useMemo(
-    () => ([
-      'header',
-      'color',
-      'background',
-      'bold',
-      'italic',
-      'underline',
-      'strike',
-      'align',
-      'list',
-      'bullet',
-      'code-block',
-      'image',
-      'link',
-    ]),
-    []
-  );
-
   // 에디터 이미지 업로드 및 붙여넣기 처리를 공통 훅으로 연결합니다.
   const {
     quillRef,
@@ -83,8 +49,8 @@ const useBoardListPage = () => {
     quillFormats,
     handleEditorChange,
   } = useQuillImageUpload({
-    toolbarOptions: quillToolbarOptions,
-    formats: quillFormatsOptions,
+    toolbarOptions: BOARD_EDITOR_TOOLBAR,
+    formats: BOARD_EDITOR_FORMATS,
     onChange: (value) => setEditForm((prev) => ({ ...prev, content: value })),
   });
 

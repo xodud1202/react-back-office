@@ -2,17 +2,10 @@
 
 import { useState } from 'react';
 import LazyQuillEditor from '@/components/common/editor/LazyQuillEditor';
+import { POLICY_EDITOR_TOOLBAR, POLICY_EDITOR_FORMATS } from '@/components/common/editor/boardEditorOptions';
 import { safeHtmlForEditor } from '@/components/app/PolicyPreview';
 
-const MODULES = {
-  toolbar: [
-    [{ header: [1, 2, 3, false] }],
-    ['bold', 'italic', 'underline', 'strike'],
-    [{ list: 'ordered' }, { list: 'bullet' }],
-    ['blockquote', 'link', 'clean'],
-  ],
-};
-const FORMATS = ['header', 'bold', 'italic', 'underline', 'strike', 'list', 'blockquote', 'link'];
+const MODULES = { toolbar: POLICY_EDITOR_TOOLBAR };
 
 export default function PolicyRichEditor({ content, onChange, readOnly }: {
   content: string;
@@ -30,10 +23,10 @@ export default function PolicyRichEditor({ content, onChange, readOnly }: {
       defaultValue={initialValue}
       readOnly={readOnly}
       modules={MODULES}
-      formats={FORMATS}
+      formats={POLICY_EDITOR_FORMATS}
       placeholder="약관 본문을 입력해 주세요."
       onChange={(_html, _delta, source, editor) => {
-        if (source === 'user') onChange(editor.getSemanticHTML());
+        if (source === 'user') onChange(safeHtmlForEditor(editor.getSemanticHTML()));
       }}
     />
   );

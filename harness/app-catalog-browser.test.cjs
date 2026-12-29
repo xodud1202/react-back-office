@@ -34,6 +34,8 @@ const http = createServer(async (req, res) => {
     return json(200, { usrNo: 1, userNm: '테스트', loginId: 'test', usrGradeCd: 'ADMIN' });
   }
   if (url.pathname === '/api/admin/menu/list') return json(200, []);
+  if (url.pathname === '/api/admin/common/code') return json(200, []);
+  if (url.pathname === '/api/admin/board/list') return json(200, { list: [], totalCount: 0 });
   if (url.pathname === '/api/admin/app/list' && req.method === 'GET') {
     assert.equal(req.headers.authorization, 'Bearer harness-token');
     return json(200, records);
@@ -199,6 +201,18 @@ async function main() {
     const policyUnauth = await fetch(baseUrl + '/admin/app/privacyAndTerms', { redirect: 'manual' });
     assert.equal(policyUnauth.status, 307);
     await page.setViewportSize({ width: 1440, height: 950 });
+    // Capture the actual general-board editor toolbar and height for parity.
+    await page.goto(baseUrl + '/board/normal/list');
+    await page.getByRole('button', { name: '등록', exact: true }).click();
+    const boardRich = page.locator('[role="dialog"] .board-editor .ql-editor');
+    await boardRich.waitFor();
+    const toolbarControls = async selector => page.locator(selector + ' .ql-toolbar button, ' + selector + ' .ql-toolbar select')
+      .evaluateAll(els => els.map(el => [...el.classList].find(c => c.startsWith('ql-'))).filter(Boolean));
+    const boardToolbar = await toolbarControls('[role="dialog"] .board-editor');
+    const boardHeight = await boardRich.evaluate(el => el.getBoundingClientRect().height);
+    assert.ok(boardToolbar.includes('ql-image'));
+    assert.ok(boardToolbar.includes('ql-code-block'));
+    await page.getByRole('button', { name: '닫기', exact: true }).last().click();
     await page.goto(baseUrl + '/admin/app/privacyAndTerms');
     await page.getByRole('button', { name: '꾸깃냥 개인정보처리방침 수정' }).waitFor();
     await page.getByText('등록된 문서 2건', { exact: false }).waitFor();
@@ -207,6 +221,10 @@ async function main() {
     const rich = page.locator('#policyRichEditor .ql-editor');
     await rich.waitFor();
     assert.match(await rich.innerText(), /첫 문단\s+둘째 문단/);
+    assert.equal(await rich.evaluate(el => el.getBoundingClientRect().height), boardHeight);
+    assert.deepEqual(await toolbarControls('#policyRichEditor'),
+      boardToolbar.filter(control => !['ql-color', 'ql-background', 'ql-align', 'ql-image'].includes(control)));
+    assert.equal(await page.locator('#policyContent').count(), 0);
     assert.equal(await page.locator('#policyRichEditor .ql-toolbar .ql-image, #policyRichEditor .ql-toolbar .ql-video').count(), 0);
     // Rich editor loading must not normalize the draft's original source.
     await page.getByRole('button', { name: 'HTML 소스', exact: true }).click();
@@ -246,6 +264,9 @@ async function main() {
     await page.getByRole('button', { name: '저장', exact: true }).click();
     await page.getByRole('status').filter({ hasText: '저장되었습니다.' }).waitFor();
     assert.equal(policySaves.length, 2);
+    await rich.waitFor();
+    assert.equal(await page.locator('#policyContent').count(), 0);
+    assert.match(await rich.innerText(), /새 개인정보처리방침/);
     assert.equal(policySaves[1].appId, 2);
     assert.equal(policySaves[1].documentType, 'PRIVACY');
     assert.equal(Object.hasOwn(policySaves[0], 'contentFormat'), false);
@@ -261,7 +282,7 @@ async function main() {
     assert.equal(await page.locator('#policyContent').inputValue(), '<p>새 개인정보처리방침</p>');
     await page.locator('#appFilter').selectOption('');
     await page.getByText('등록된 문서 3건', { exact: false }).waitFor();
-    console.log('PASS: anonymous redirect; BO catalog create/edit, image upload and optional policy URLs; policy all/app filter, Quill rich editor/semantic bullets, HTML source preservation and inert preview, new registration/edit and duplicate guard.');
+    console.log('PASS: anonymous redirect; BO catalog create/edit, image upload and optional policy URLs; policy all/app filter, shared general-board Quill toolbar/height, rich default after source save, semantic bullets, HTML source preservation and inert preview, new registration/edit and duplicate guard.');
   } finally {
     if (browser) await browser.close();
     child.kill();

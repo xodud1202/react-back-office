@@ -114,6 +114,7 @@ export default function AppPrivacyAndTermsPage() {
       setDocuments(prev => [...prev.filter(doc => policyKey(doc) !== policyKey(saved)), saved]);
       setDraft(next);
       setOriginal(next);
+      setSourceMode(false);
       setEditorRevision(value => value + 1);
       if (appFilter && Number(appFilter) !== saved.appId) setAppFilter(String(saved.appId));
       setSuccess('저장되었습니다. 공개 페이지에 반영됩니다.');
@@ -201,7 +202,7 @@ export default function AppPrivacyAndTermsPage() {
                   </div>
                   <div className={showPreview ? 'col-lg-6' : 'col-12'}>
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                      <label className="form-label mb-0" htmlFor={sourceMode ? 'policyContent' : 'policyRichEditor'}>본문 (HTML) *</label>
+                      <label className="form-label mb-0" htmlFor={sourceMode ? 'policyContent' : 'policyRichEditor'}>{sourceMode ? '본문 (HTML) *' : '본문 *'}</label>
                       <button type="button" className="btn btn-sm btn-outline-secondary" disabled={saving}
                         onClick={() => setSourceMode(value => !value)}>{sourceMode ? '시각 편집' : 'HTML 소스'}</button>
                     </div>
@@ -211,7 +212,7 @@ export default function AppPrivacyAndTermsPage() {
                           onChange={event => changeDraft('content', event.target.value)} />
                       : <PolicyRichEditor key={editorRevision} content={draft.content} readOnly={saving}
                           onChange={value => changeDraft('content', value)} />}
-                    <small className="text-muted">제목, 문단, 목록, 링크 등을 편집할 수 있습니다. 표 등 복잡한 서식은 HTML 소스에서 편집해 주세요. 실행 가능한 태그와 속성은 허용하지 않습니다.</small>
+                    <small className="text-muted">게시판과 동일한 에디터입니다. 제목, 문단, 목록, 코드 블록, 링크 등을 편집할 수 있습니다. 표 등 복잡한 서식은 HTML 소스에서 편집해 주세요. 공개 약관에 허용되지 않는 이미지, 색상, 정렬 및 실행 가능한 태그·속성은 저장하지 않습니다.</small>
                   </div>
                   {showPreview && <div className="col-lg-6">
                     <label className="form-label">미리보기</label>

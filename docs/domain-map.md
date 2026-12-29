@@ -27,6 +27,6 @@
 ### 앱 정책 문서 관리
 - `/admin/app/privacyAndTerms`에서 전체/앱별 문서 조회, 신규 등록, 기존 문서 수정 및 본문 미리보기를 제공한다.
 - 앱 ID와 문서 구분(PRIVACY, TERMS)의 조합으로 관리하며, 신규 등록 시 이미 등록된 문서는 기존 문서 수정으로 전환한다.
-- 문서 본문은 HTML로 통일하며 Quill 시각 편집과 HTML 소스 편집을 지원하고 서버에서 허용한 서식만 저장한다. BO 미리보기에는 실행 가능한 요소나 속성을 렌더링하지 않는다.
+- 문서 본문은 HTML로 통일하며 일반 게시판과 동일한 LazyQuillEditor 및 공통 도구 모음 설정을 사용한다. 약관의 공개 HTML 허용 목록에 맞게 이미지·색상·정렬을 제외하고 시각 편집과 HTML 소스 편집을 지원하며 저장 후 시각 편집기로 돌아온다. BO 미리보기에는 실행 가능한 요소나 속성을 렌더링하지 않는다.
 - `/admin/app/list`의 정책 URL은 선택 입력이며 직접 입력 URL이 우선한다. 자동 주소는 `https://front.xodud1202.kro.kr/privacy/{appId}`, `https://front.xodud1202.kro.kr/terms/{appId}`이다. 실제 공개 문서가 등록되어야 자동 링크로 연결된다.
 - 관련 API: `GET /api/admin/app/list`, `GET /api/admin/app/policy/list`, `POST /api/admin/app/policy/save`. 기존 게시판 API는 변경하지 않는다.
