@@ -86,7 +86,9 @@ async function main() {
         await page.getByRole('button', { name: /꾸깃냥/ }).click();
         await page.locator('#storeUrl').fill(storeUrl);
         mode = scenario;
+        const resultDialog = page.waitForEvent('dialog');
         await page.getByRole('button', { name: '저장', exact: true }).click();
+        await resultDialog;
         if (scenario.startsWith('expired')) {
           await page.waitForURL('**/login');
           await page.getByRole('heading', { name: '로그인' }).waitFor();
@@ -96,21 +98,20 @@ async function main() {
           assert.equal(authChecks, 1);
           assert.ok(!(await context.cookies()).some(c => c.name === 'accessToken' || c.name === 'usrNo'));
         } else if (scenario === 'renew') {
-          await page.getByRole('status').filter({ hasText: '저장되었습니다.' }).waitFor();
           assert.equal(saveCalls, 2);
           assert.equal(applied, 1);
           assert.equal(authChecks, 1);
-          assert.deepEqual(alerts, []);
+          assert.deepEqual(alerts, ['저장되었습니다.']);
           assert.equal((await context.cookies()).find(c => c.name === 'accessToken')?.value, 'renewed-token');
         } else {
-          await page.locator('.alert.alert-danger').waitFor();
           assert.ok(page.url().endsWith('/admin/app/list'));
-          assert.deepEqual(alerts, []);
+          const expected = { permission: '저장 권한이 없습니다.', network: '서비스 연결 오류', validation: '입력값을 확인해 주세요.', server: '앱 정보를 저장하지 못했습니다.' };
+          assert.deepEqual(alerts, [expected[scenario]]);
           assert.equal(await page.locator('#storeUrl').inputValue(), storeUrl);
           assert.equal(saveCalls, 1);
           assert.equal(applied, 0);
           assert.equal(authChecks, ['permission', 'network'].includes(scenario) ? 1 : 0);
-          if (scenario === 'permission') assert.match(await page.locator('.alert.alert-danger').innerText(), /저장 권한이 없습니다/);
+          assert.equal(await page.getByRole('button', { name: '저장', exact: true }).isEnabled(), true);
         }
         console.log('PASS session scenario:', scenario);
       } finally { await context.close(); }

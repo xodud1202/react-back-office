@@ -40,6 +40,9 @@ let cachedAccessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
 let sessionExpiredRedirect = false;
 
+// 화면의 결과 확인창이 세션 만료 안내와 중복되지 않도록 상태를 제공합니다.
+export const isSessionExpiredRedirecting = () => sessionExpiredRedirect;
+
 const SESSION_EXPIRED_MESSAGE = '로그인 세션이 만료되었습니다.';
 
 interface AccessTokenResponse {

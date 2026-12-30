@@ -71,6 +71,18 @@ const http = createServer(async (req, res) => {
   json(404, { message: 'mock endpoint not found: ' + url.pathname });
 });
 
+async function saveWithAlert(page, expected) {
+  const shown = page.waitForEvent('dialog').then(async dialog => {
+    try {
+      assert.equal(dialog.type(), 'alert');
+      assert.match(dialog.message(), expected);
+    } finally {
+      await dialog.accept();
+    }
+  });
+  await Promise.all([shown, page.getByRole('button', { name: '저장', exact: true }).click()]);
+}
+
 async function main() {
   await new Promise(resolve => http.listen(3038, '127.0.0.1', resolve));
   const child = spawn(process.execPath, [
@@ -122,19 +134,16 @@ async function main() {
     await page.locator('#displayYn').selectOption('Y');
     await page.locator('#privacyUrl').fill('http://example.com/privacy');
     await page.locator('#termsUrl').fill('https://example.com/terms');
-    await page.getByRole('button', { name: '저장', exact: true }).click();
-    await page.getByRole('alert').filter({ hasText: '정책 링크' }).waitFor();
+    await saveWithAlert(page, /정책 링크/);
     assert.equal(saves.length, 0);
     await page.locator('#privacyUrl').fill('http://front.xodud1202.kro.kr/harunews/privacy');
     await page.locator('#termsUrl').fill('http://front.xodud1202.kro.kr/harunews/terms');
     await page.locator('#storeUrl').fill('http://front.xodud1202.kro.kr/play');
-    await page.getByRole('button', { name: '저장', exact: true }).click();
-    await page.getByRole('alert').filter({ hasText: '스토어 링크' }).waitFor();
+    await saveWithAlert(page, /스토어 링크/);
     assert.equal(saves.length, 0);
     await page.locator('#storeUrl').fill('https://play.google.com/store/apps/details?id=test');
     await page.locator('#androidTestUrl').fill('https://user:pass@example.test/android');
-    await page.getByRole('button', { name: '저장', exact: true }).click();
-    await page.getByRole('alert').filter({ hasText: '테스트 주소' }).waitFor();
+    await saveWithAlert(page, /테스트 주소/);
     assert.equal(saves.length, 0);
     await page.locator('#androidTestUrl').fill('https://example.test/android');
     await page.locator('#webTestUrl').fill('http://example.test/web');
@@ -151,8 +160,7 @@ async function main() {
     });
     await page.locator('#appIcon').setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
     await page.locator('form img[alt="하루뉴스 아이콘"]').waitFor();
-    await page.getByRole('button', { name: '저장', exact: true }).click();
-    await page.getByRole('status').filter({ hasText: '저장되었습니다.' }).waitFor();
+    await saveWithAlert(page, /^저장되었습니다\.$/);
     assert.equal(saves.length, 1);
     assert.equal(saves[0].displayYn, 'Y');
     assert.equal(saves[0].releaseYn, 'N');
@@ -174,8 +182,7 @@ async function main() {
     assert.equal(await page.locator('#androidTestUrl').inputValue(), 'https://example.test/android');
     await page.locator('#webTestUrl').fill('');
     await page.getByRole('button', { name: '제거', exact: true }).click();
-    await page.getByRole('button', { name: '저장', exact: true }).click();
-    await page.getByRole('status').filter({ hasText: '저장되었습니다.' }).waitFor();
+    await saveWithAlert(page, /^저장되었습니다\.$/);
     assert.equal(saves.length, 2);
     assert.equal(saves[1].appId, 2);
     assert.equal(Object.hasOwn(saves[1], 'appCode'), false);
@@ -198,6 +205,17 @@ async function main() {
     assert.equal(await page.locator('#termsUrl').getAttribute('required'), null);
     await page.getByText('자동 URL: https://front.xodud1202.kro.kr/privacy/2', { exact: false }).waitFor();
     await page.getByText('자동 URL: https://front.xodud1202.kro.kr/terms/2', { exact: false }).waitFor();
+    // Small viewport: save from the bottom with the page title out of view.
+    await page.locator('#appDescription').fill('모바일 스크롤 저장');
+    const saveButton = page.getByRole('button', { name: '저장', exact: true });
+    await saveButton.scrollIntoViewIfNeeded();
+    assert.ok(await page.locator('.page-header').evaluate(el => el.getBoundingClientRect().bottom <= 0));
+    await saveWithAlert(page, /^저장되었습니다\.$/);
+    assert.equal(saves.length, 3);
+    assert.equal(saves[2].appId, 2);
+    assert.equal(saves[2].description, '모바일 스크롤 저장');
+    assert.equal(await page.locator('#appDescription').inputValue(), '모바일 스크롤 저장');
+    assert.equal(await saveButton.isDisabled(), true);
     const policyUnauth = await fetch(baseUrl + '/admin/app/privacyAndTerms', { redirect: 'manual' });
     assert.equal(policyUnauth.status, 307);
     await page.setViewportSize({ width: 1440, height: 950 });

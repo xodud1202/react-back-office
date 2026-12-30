@@ -30,3 +30,7 @@
 - 문서 본문은 HTML로 통일하며 일반 게시판과 동일한 LazyQuillEditor 및 공통 도구 모음 설정을 사용한다. 약관의 공개 HTML 허용 목록에 맞게 이미지·색상·정렬을 제외하고 시각 편집과 HTML 소스 편집을 지원하며 저장 후 시각 편집기로 돌아온다. BO 미리보기에는 실행 가능한 요소나 속성을 렌더링하지 않는다.
 - `/admin/app/list`의 정책 URL은 선택 입력이며 직접 입력 URL이 우선한다. 자동 주소는 `https://front.xodud1202.kro.kr/privacy/{appId}`, `https://front.xodud1202.kro.kr/terms/{appId}`이다. 실제 공개 문서가 등록되어야 자동 링크로 연결된다.
 - 관련 API: `GET /api/admin/app/list`, `GET /api/admin/app/policy/list`, `POST /api/admin/app/policy/save`. 기존 게시판 API는 변경하지 않는다.
+
+### 5) 스크롤 화면의 작업 결과 안내
+- 스크롤해야 누를 수 있는 등록·수정·삭제 등 실행 버튼은 성공·실패 및 제출 검증 결과를 현재 화면에서 확인할 수 있는 확인창으로 안내한다. 상단 인라인 알림만 표시하지 않는다.
+- 앱관리 저장은 기존 BO의 window.alert 방식으로 안내하며, 성공 시 서버 응답으로 목록·상세를 갱신하고 실패 시 입력값을 보존한다. 세션 만료는 공통 인증 확인창과 로그인 이동을 유지하고 중복 알림을 띄우지 않는다.

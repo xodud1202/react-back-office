@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import { isAxiosError } from 'axios';
-import api from '@/utils/axios/axios';
+import api, { isSessionExpiredRedirecting } from '@/utils/axios/axios';
 import { policyUrl } from '@/services/appPolicyApi';
 
 type AppCatalogItem = {
@@ -157,7 +157,6 @@ export default function AppCatalogPage() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const busy = loading || saving || uploading;
 
@@ -185,14 +184,12 @@ export default function AppCatalogPage() {
     if (dirty && !window.confirm('저장하지 않은 변경사항이 있습니다. 이동하시겠습니까?')) return;
     setDraft(value);
     setError('');
-    setSuccess('');
     if (fileInput.current) fileInput.current.value = '';
   }
 
   function updateDraft<K extends keyof AppCatalogDraft>(key: K, value: AppCatalogDraft[K]) {
     setDraft(prev => prev ? { ...prev, [key]: value } : null);
     setError('');
-    setSuccess('');
   }
 
   async function selectIcon(file?: File) {
@@ -221,27 +218,26 @@ export default function AppCatalogPage() {
     const webTestUrl = draft.webTestUrl.trim();
     const sortOrder = Number(draft.sortOrder);
     setError('');
-    setSuccess('');
     if (!appName.trim() || appName.trim().length > 100 || description.trim().length > 500) {
-      setError('앱 이름(100자 이내)과 소개(500자 이내)를 확인해 주세요.'); return;
+      window.alert('앱 이름(100자 이내)과 소개(500자 이내)를 확인해 주세요.'); return;
     }
     if (!['Y', 'N'].includes(displayYn) || !['Y', 'N'].includes(releaseYn)) {
-      setError('노출 여부와 출시 여부를 확인해 주세요.'); return;
+      window.alert('노출 여부와 출시 여부를 확인해 주세요.'); return;
     }
     if ([privacyUrl, termsUrl].some(url => url && !validLink(url, true))) {
-      setError('정책 링크는 HTTPS 주소 또는 front.xodud1202.kro.kr의 HTTP 주소만 등록할 수 있습니다.'); return;
+      window.alert('정책 링크는 HTTPS 주소 또는 front.xodud1202.kro.kr의 HTTP 주소만 등록할 수 있습니다.'); return;
     }
     if (storeUrl && !validLink(storeUrl)) {
-      setError('스토어 링크는 HTTPS 주소만 등록할 수 있습니다.'); return;
+      window.alert('스토어 링크는 HTTPS 주소만 등록할 수 있습니다.'); return;
     }
     if ([androidTestUrl, webTestUrl].some(url => url && !validTestLink(url))) {
-      setError('테스트 주소는 올바른 HTTP 또는 HTTPS 링크만 등록할 수 있습니다.'); return;
+      window.alert('테스트 주소는 올바른 HTTP 또는 HTTPS 링크만 등록할 수 있습니다.'); return;
     }
     if (!draft.sortOrder.trim() || !Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 999999) {
-      setError('정렬 순서는 0~999,999 사이 정수로 입력해 주세요.'); return;
+      window.alert('정렬 순서는 0~999,999 사이 정수로 입력해 주세요.'); return;
     }
     if (iconDataUrl !== null && !safePng(iconDataUrl)) {
-      setError('PNG 아이콘을 다시 선택해 주세요.'); return;
+      window.alert('PNG 아이콘을 다시 선택해 주세요.'); return;
     }
 
     setSaving(true);
@@ -254,9 +250,12 @@ export default function AppCatalogPage() {
       if (!data || typeof data.appId !== 'number') throw new Error('Invalid save response');
       setItems(prev => sortItems([...prev.filter(item => item.appId !== data.appId), data]));
       setDraft(toDraft(data));
-      setSuccess('저장되었습니다.');
+      window.alert('저장되었습니다.');
     } catch (err) {
-      setError(getErrorMessage(err, '앱 정보를 저장하지 못했습니다.'));
+      // 세션 만료 안내와 로그인 이동은 공통 Axios에서 이미 처리합니다.
+      if (!isSessionExpiredRedirecting()) {
+        window.alert(getErrorMessage(err, '앱 정보를 저장하지 못했습니다.'));
+      }
     } finally {
       setSaving(false);
     }
@@ -270,7 +269,6 @@ export default function AppCatalogPage() {
           onClick={() => changeDraft({ ...DEFAULT_DRAFT })}>신규 등록</button>
       </div>
       {error && <div className="alert alert-danger py-2" role="alert">{error}</div>}
-      {success && <div className="alert alert-success py-2" role="status">{success}</div>}
       <div className="row g-3">
         <div className="col-xl-6">
           <div className="card">
